@@ -86,6 +86,11 @@ export function installCapture(app: MonitorApp): void {
     const first = args[0] as string
     // React and Next.js warnings, not our errors.
     if (/^(Warning:|⨯|\s*$)/.test(first)) return
+    // Node's own process warnings ("(node:8) ExperimentalWarning: …",
+    // DeprecationWarning, MaxListenersExceededWarning) go through console.error
+    // too. They come from the runtime or a library, not from anything a member
+    // or Lucy did.
+    if (/^\(node:\d+\) \w*Warning\b/.test(first)) return
     const err = args.find((a): a is Error => a instanceof Error)
     const rest = args.slice(1).map(describe).filter(Boolean).join(" ")
     const message = `${first.replace(/:\s*$/, "")}${rest ? `: ${rest}` : ""}`.slice(0, 1000)
