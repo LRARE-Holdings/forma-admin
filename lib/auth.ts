@@ -10,14 +10,30 @@ import {
 } from "@/lib/types"
 import type { UserRole } from "@/lib/types"
 
+/**
+ * The signed-in user's id and email, read from the session token.
+ *
+ * getClaims() checks the token's signature locally against Supabase's public
+ * signing key (cached for a few minutes), so a page no longer waits on a round
+ * trip to Supabase Auth just to learn who is asking. On the Free plan that
+ * round trip costs 0.5-2s. Until the project's signing keys are switched from
+ * the legacy shared secret to an asymmetric key, getClaims() quietly falls
+ * back to asking Auth, exactly like getUser() did.
+ *
+ * Trade-off: a token stays valid until it expires (an hour at most), so this
+ * can't see a sign-out or account deletion that happened elsewhere in that
+ * hour. Roles still come from studio_memberships on every request, and the
+ * routes that take money or change bookings still use auth.getUser().
+ */
+export type SessionUser = { id: string; email?: string }
+
 // React cache() deduplicates within a single server render pass.
-// Layout + page both call getUser() but only 1 actual auth round-trip fires.
-export const getUser = cache(async () => {
+export const getUser = cache(async (): Promise<SessionUser | null> => {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  return user
+  const { data } = await supabase.auth.getClaims()
+  const claims = data?.claims
+  if (!claims?.sub) return null
+  return { id: claims.sub, email: typeof claims.email === "string" ? claims.email : undefined }
 })
 
 export async function getUserRole(
@@ -106,13 +122,10 @@ export async function instructorNeedsSetup(studioId?: string): Promise<boolean> 
 
 export async function getInstructorForUser(studioId?: string) {
   const resolvedStudioId = studioId ?? (await getStudioId())
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
+  const user = await getUser()
   if (!user) return null
 
+  const supabase = await createClient()
   const { data: instructor } = await supabase
     .from("instructors")
     .select("*")

@@ -188,10 +188,11 @@ export async function proxy(request: NextRequest) {
     }
   )
 
-  // Refresh the session — important for server components
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  // Refresh the session (important for server components) and read who this
+  // is from the token, without a round trip to Supabase Auth once the project
+  // signs tokens with an asymmetric key. See getUser() in lib/auth.ts.
+  const { data: claimsData } = await supabase.auth.getClaims()
+  const user = claimsData?.claims?.sub ? { id: claimsData.claims.sub } : null
 
   // Public routes — always accessible
   if (
