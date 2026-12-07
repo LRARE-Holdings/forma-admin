@@ -357,9 +357,10 @@ function supabaseChecks(db: SupabaseClient): CheckDef[] {
             lines.push(`${plural(data.http_failures, "call")} from the database to the apps failed in 15 min`)
             if (data.http_failure_sample) lines.push(`Latest: ${data.http_failure_sample}`)
           }
-          // event-jobs runs every minute, waitlist-expiry every five.
+          // Both run every five minutes (event-jobs at :02, :07…, waitlist-expiry
+          // at :03, :08…, off the monitor's minute).
           const late: string[] = []
-          for (const [job, maxMinutes] of [["event-jobs", 10], ["waitlist-expiry", 15]] as const) {
+          for (const [job, maxMinutes] of [["event-jobs", 15], ["waitlist-expiry", 15]] as const) {
             const last = data.cron_last_success[job]
             if (last && Date.now() - new Date(last).getTime() > maxMinutes * 60_000) late.push(job)
           }

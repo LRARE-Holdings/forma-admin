@@ -20,6 +20,7 @@ import type { CheckResult, CheckStatus, LiveStudio, MonitorConfig } from "./type
  */
 
 const CHECK_TIMEOUT_MS = 25_000
+const CHECK_CONCURRENCY = 3
 const REMIND_AFTER_MS = 3 * 3_600_000
 
 interface StoredCheck {
@@ -55,6 +56,19 @@ function timeout(def: CheckDef): Promise<CheckResult> {
       CHECK_TIMEOUT_MS
     )
   )
+}
+
+async function runPooled(defs: CheckDef[], limit: number): Promise<CheckResult[]> {
+  const results: CheckResult[] = new Array(defs.length)
+  let next = 0
+  const worker = async () => {
+    while (next < defs.length) {
+      const i = next++
+      results[i] = await safeRun(defs[i])
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, defs.length) }, worker))
+  return results
 }
 
 async function safeRun(def: CheckDef): Promise<CheckResult> {
@@ -107,7 +121,13 @@ export async function runMonitor(options: { force?: boolean; only?: string[] } =
     return !last || Date.now() - new Date(last).getTime() >= (d.every - 1) * 60_000
   })
 
-  const results = await Promise.all(due.map(safeRun))
+  // On the Supabase Free plan (Nano: 0.5 GB, a small share of a CPU) firing
+  // every check at once made the database stall for seconds, and the monitor
+  // then reported the slowness it had caused. So the database check runs first,
+  // on its own, and the rest run a few at a time.
+  const first = due.filter((d) => d.key === "supabase.database")
+  const rest = due.filter((d) => d.key !== "supabase.database")
+  const results = [...(await Promise.all(first.map(safeRun))), ...(await runPooled(rest, CHECK_CONCURRENCY))]
   const now = new Date().toISOString()
   const alertItems: { level: AlertLevel; heading: string; lines?: string[] }[] = []
   const events: Record<string, unknown>[] = []

@@ -390,7 +390,7 @@ export interface JobRow {
 }
 
 const PG_JOBS: Record<string, [string, string]> = {
-  "event-jobs": ["Event reminders and ticket holds", "every minute"],
+  "event-jobs": ["Event reminders and ticket holds", "every 5 minutes"],
   "waitlist-expiry": ["Waitlist offers expiring", "every 5 minutes"],
   "instructor-schedule-reminder": ["Instructors' weekly schedule email", "Sundays 10:00"],
   "owner-weekly-summary": ["Lucy's weekly summary email", "Mondays 07:00"],

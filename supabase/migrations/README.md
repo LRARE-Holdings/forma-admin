@@ -296,6 +296,11 @@ Found during a codebase review. Both applied the same day.
   (`components/dashboard/booking-auto-refresh.tsx`) and reload only when it
   changes, in place of Realtime. Applied 2026-12-07; RLS checked (admin sees
   the studio's bookings, a member only their own).
+- `20261207_32_stagger_cron_for_free.sql` — on Supabase Free (Nano) the
+  database stalled for seconds whenever the jobs fired together. event-jobs
+  goes from every minute to every 5 at :02, :07…; waitlist-expiry moves to
+  :03, :08…; the monitor stays at :00, :05… and now runs its database check
+  first and the rest three at a time. Applied 2026-12-07.
 
 ## Backups and restoring
 
