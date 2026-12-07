@@ -140,7 +140,24 @@ export function AlertChannels({ telegram, telegramBot, pushTopic, email }: Alert
               {telegramError && <p className="text-[0.74rem] font-medium text-red-700">{telegramError}</p>}
             </>
           )}
-          {telegram === "connected" && <p>Connected{telegramBot ? ` to @${telegramBot}` : ""}.</p>}
+          {telegram === "connected" && (
+            <>
+              <p>Connected{telegramBot ? ` to @${telegramBot}` : ""}.</p>
+              <p className="text-[0.74rem] text-warm-grey">
+                To send alerts to a group or channel instead: add the bot there (for a channel, as an admin who can
+                post messages), post any message in it, then:
+              </p>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={pending}
+                onClick={() => act(findTelegramChat, "Telegram chat changed", (e) => setTelegramError(e || null))}
+              >
+                Use the chat I just posted in
+              </Button>
+              {telegramError && <p className="text-[0.74rem] font-medium text-red-700">{telegramError}</p>}
+            </>
+          )}
         </Channel>
 
         <Channel

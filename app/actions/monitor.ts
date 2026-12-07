@@ -69,22 +69,33 @@ export async function connectTelegramBot(token: string): Promise<Result<{ userna
   return { ok: true, username: data.result.username }
 }
 
-/** After you've sent the bot a message, find your chat with it. */
+/**
+ * Finds the chat to send alerts to: the most recent one the bot has seen.
+ * That's your private chat after pressing Start, or a group or channel after
+ * adding the bot there (as an admin, for a channel) and posting a message.
+ */
 export async function findTelegramChat(): Promise<Result> {
   await requirePlatformOwner()
   const config = await loadMonitorConfig()
   if (!config.telegram_token) return { ok: false, error: "Connect the bot first" }
-  let data: { ok?: boolean; result?: { message?: { chat?: { id: number; type: string } } }[] } | null = null
+  type Chat = { id: number; type: string }
+  type Update = { message?: { chat?: Chat }; channel_post?: { chat?: Chat }; my_chat_member?: { chat?: Chat } }
+  let data: { ok?: boolean; result?: Update[] } | null = null
   try {
-    const res = await fetch(`https://api.telegram.org/bot${config.telegram_token}/getUpdates?limit=20`, {
+    const res = await fetch(`https://api.telegram.org/bot${config.telegram_token}/getUpdates?limit=50`, {
       signal: AbortSignal.timeout(8000),
     })
     data = await res.json().catch(() => null)
   } catch {
     return { ok: false, error: "Couldn't reach Telegram. Try again in a minute." }
   }
-  const chat = [...(data?.result ?? [])].reverse().find((u) => u.message?.chat?.type === "private")?.message?.chat
-  if (!chat) return { ok: false, error: "No message found yet. Open the bot in Telegram, press Start, then try again" }
+  const chat = [...(data?.result ?? [])]
+    .reverse()
+    .map((u) => u.channel_post?.chat ?? u.message?.chat ?? u.my_chat_member?.chat)
+    .find((c): c is Chat => !!c && ["private", "group", "supergroup", "channel"].includes(c.type))
+  if (!chat) {
+    return { ok: false, error: "No message found yet. Press Start in the bot (or post in the group or channel it's in), then try again" }
+  }
   await setConfig("telegram_chat_id", String(chat.id))
   await deliverAlert({ telegram_token: config.telegram_token, telegram_chat_id: String(chat.id) }, {
     level: "info",
