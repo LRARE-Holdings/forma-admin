@@ -296,3 +296,53 @@ Found during a codebase review. Both applied the same day.
   (`components/dashboard/booking-auto-refresh.tsx`) and reload only when it
   changes, in place of Realtime. Applied 2026-12-07; RLS checked (admin sees
   the studio's bookings, a member only their own).
+
+## Backups and restoring
+
+On the Supabase Free plan Supabase keeps no backups. Since 2026-12-07,
+`.github/workflows/db-backup.yml` dumps the whole database at 04:00 UTC every
+night (Supabase's recommended `roles.sql` / `schema.sql` / `data.sql` split,
+including `auth.users`), encrypts it, and keeps the last 14 nights as workflow
+artifacts named `forma-db-YYYY-MM-DD`. A failed backup alerts on Telegram and
+push like the watchdog. Run it by hand from Actions → Database backup → Run
+workflow.
+
+The repo is public and anyone signed in to GitHub can download its artifacts,
+so the dumps are only safe because they are encrypted. The passphrase is the
+`BACKUP_PASSPHRASE` secret: GitHub won't show it again, so keep a copy in the
+password manager.
+
+Not covered: files in Supabase Storage (only their rows in
+`storage.objects`), and anything older than 14 days.
+
+### Restoring
+
+1. Download the night you want: Actions → Database backup → the run →
+   Artifacts, or `gh run download <run-id> -n forma-db-YYYY-MM-DD`.
+2. Decrypt and unpack (asks for the passphrase):
+
+   ```bash
+   openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in forma-db-YYYY-MM-DD.tar.gz.enc | tar -xzf -
+   ```
+
+3. Install `psql` once if needed: `brew install libpq && brew link --force libpq`.
+4. Restore into a **new, empty** Supabase project (restoring over the live
+   one clashes with what's already there). Use that project's Session pooler
+   connection string:
+
+   ```bash
+   psql --single-transaction --variable ON_ERROR_STOP=1 \
+     --file roles.sql --file schema.sql \
+     --command 'SET session_replication_role = replica' \
+     --file data.sql --dbname "$NEW_DB_URL"
+   ```
+
+   `session_replication_role = replica` stops triggers (credit ledger, monitor
+   alerts and so on) firing again for every restored row.
+5. Then point the apps at the new project (Vercel env vars in both
+   forma-admin and burn-public), re-create the Storage files, and re-add the
+   Vault secrets and pg_cron jobs if they didn't come across.
+
+To get back a few rows rather than the whole database, unpack as above and
+copy the rows you need out of `data.sql` (each table is one `COPY ... FROM
+stdin` block).

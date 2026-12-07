@@ -1,0 +1,128 @@
+# Nightly database backup for Forma DB (Supabase, yzcerbbiifususbxczns).
+#
+# The Supabase Free plan has no backups, so this dumps the database every
+# night and keeps the last 14 days as workflow artifacts.
+#
+# THIS REPO IS PUBLIC: anyone signed in to GitHub can download its workflow
+# artifacts and read its logs. So the dump is encrypted before upload, and
+# nothing here prints the connection string, table names or row data.
+#
+# Repository secrets it needs:
+#   SUPABASE_DB_URL    Session pooler connection string (Supabase → Connect →
+#                      Session pooler), with the database password filled in.
+#                      The direct connection is IPv6-only and GitHub runners
+#                      can't reach it.
+#   BACKUP_PASSPHRASE  Encrypts the dump. Keep a copy outside GitHub (password
+#                      manager): without it the backups can't be opened.
+# Optional, for an alert when a backup fails (same as the watchdog):
+#   TELEGRAM_TOKEN, TELEGRAM_CHAT_ID, NTFY_TOPIC
+#
+# How to restore: supabase/migrations/README.md, "Backups and restoring".
+
+name: Database backup
+
+on:
+  schedule:
+    # 04:00 UTC, after the 03:30 cron cleanup in the database.
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check secrets are set
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          missing=0
+          [ -n "${SUPABASE_DB_URL:-}" ] || { echo "::error::Secret SUPABASE_DB_URL is not set"; missing=1; }
+          [ -n "${BACKUP_PASSPHRASE:-}" ] || { echo "::error::Secret BACKUP_PASSPHRASE is not set"; missing=1; }
+          exit $missing
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      # Supabase's recommended split: roles, schema, then data as COPY blocks.
+      # The CLI runs a pg_dump that matches the server's Postgres version.
+      - name: Dump roles, schema and data
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          mkdir -p dump
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f dump/roles.sql --role-only
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f dump/schema.sql
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f dump/data.sql --use-copy --data-only
+
+      # Fails the run if the dump looks empty or truncated. Prints only sizes
+      # and totals, because the logs are public.
+      - name: Sanity-check the dump
+        run: |
+          set -euo pipefail
+          ls -l dump | awk 'NR>1 {printf "%-12s %8.1f KB\n", $9, $5/1024}'
+          tables=$(grep -c '^COPY ' dump/data.sql || true)
+          rows=$(awk '/^COPY /{c=1;next} /^\\\.$/{c=0;next} c{n++} END{print n+0}' dump/data.sql)
+          echo "Tables with data: $tables, rows: $rows"
+          for t in 'public.bookings' 'public.profiles' 'public.studio_memberships' 'auth.users'; do
+            grep -q "^COPY \"\?${t%%.*}\"\?\.\"\?${t#*.}\"\? " dump/data.sql \
+              && echo "Includes $t" \
+              || { echo "::error::Dump has no data for $t"; exit 1; }
+          done
+          size=$(stat -c %s dump/data.sql)
+          [ "$size" -gt 1000000 ] || { echo "::error::data.sql is only $size bytes"; exit 1; }
+          grep -q 'CREATE TABLE' dump/schema.sql || { echo "::error::schema.sql has no tables"; exit 1; }
+
+      # AES-256 with a PBKDF2 key from the passphrase. Decrypts with the
+      # openssl that's already on a Mac (see the restore note).
+      - name: Compress and encrypt
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          name="forma-db-$(date -u +%Y-%m-%d)"
+          echo "NAME=$name" >> "$GITHUB_ENV"
+          tar -czf - -C dump roles.sql schema.sql data.sql \
+            | openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 -pass env:BACKUP_PASSPHRASE -out "$name.tar.gz.enc"
+          rm -rf dump
+          ls -l "$name.tar.gz.enc" | awk '{printf "Encrypted backup: %.1f KB\n", $5/1024}'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NAME }}
+          path: ${{ env.NAME }}.tar.gz.enc
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Alert on failure
+        if: failure()
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="🔴 Database backup failed"
+          body="Last night's Forma DB backup didn't complete. Details: ${RUN_URL}"
+          if [ -n "${TELEGRAM_TOKEN:-}" ] && [ -n "${TELEGRAM_CHAT_ID:-}" ]; then
+            curl -s --max-time 15 "https://api.telegram.org/bot${TELEGRAM_TOKEN}/sendMessage" \
+              --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+              --data-urlencode "text=${title}
+          ${body}" >/dev/null || true
+          fi
+          if [ -n "${NTFY_TOPIC:-}" ]; then
+            jq -n --arg t "$NTFY_TOPIC" --arg title "$title" --arg msg "$body" --arg url "$RUN_URL" \
+              '{topic:$t,title:$title,message:$msg,priority:4,click:$url}' \
+              | curl -s --max-time 15 -H "content-type: application/json" -d @- https://ntfy.sh >/dev/null || true
+          fi
