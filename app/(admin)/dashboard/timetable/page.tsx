@@ -33,8 +33,9 @@ export default async function TimetablePage({
     return dateToDateStr(monday)
   }
 
-  // Fetch class/instructor options once
-  const [classesRes, instructorsRes] = await Promise.all([
+  // Fetch class/instructor options once. Started now and awaited alongside
+  // the timetable below: each wait costs 0.5-2s on Supabase Free.
+  const optionsPromise = Promise.all([
     supabase
       .from("classes")
       .select("id, name, slug, price_pence, capacity, duration_mins")
@@ -48,19 +49,20 @@ export default async function TimetablePage({
       .order("name"),
   ])
 
-  const classes = (classesRes.data ?? []).map((c) => ({
-    id: c.id as string,
-    name: c.name as string,
-    slug: c.slug as string,
-    price_pence: c.price_pence as number,
-    capacity: (c.capacity as number) ?? 10,
-    duration_mins: (c.duration_mins as number) ?? 60,
-  }))
-
-  const instructors = (instructorsRes.data ?? []).map((i) => ({
-    id: i.id as string,
-    name: i.name as string,
-  }))
+  const toOptions = ([classesRes, instructorsRes]: Awaited<typeof optionsPromise>) => ({
+    classes: (classesRes.data ?? []).map((c) => ({
+      id: c.id as string,
+      name: c.name as string,
+      slug: c.slug as string,
+      price_pence: c.price_pence as number,
+      capacity: (c.capacity as number) ?? 10,
+      duration_mins: (c.duration_mins as number) ?? 60,
+    })),
+    instructors: (instructorsRes.data ?? []).map((i) => ({
+      id: i.id as string,
+      name: i.name as string,
+    })),
+  })
 
   if (view === "month") {
     // YYYY-MM, default to current UK month
@@ -70,8 +72,14 @@ export default async function TimetablePage({
         ? params.month
         : todayStr.slice(0, 7)
 
-    const monthData = await getMonthData(studioId, monthStr)
-    const events = await getTimetableEvents(studioId, monthData.gridStart, monthData.gridEnd)
+    const [options, { monthData, events }] = await Promise.all([
+      optionsPromise,
+      getMonthData(studioId, monthStr).then(async (monthData) => ({
+        monthData,
+        events: await getTimetableEvents(studioId, monthData.gridStart, monthData.gridEnd),
+      })),
+    ])
+    const { classes, instructors } = toOptions(options)
 
     return (
       <>
@@ -103,8 +111,14 @@ export default async function TimetablePage({
     weekStart = getMondayStr(new Date(localDateStr() + "T12:00:00Z"))
   }
 
-  const weekData = await getWeekData(studioId, weekStart)
-  const events = await getTimetableEvents(studioId, weekData.weekStart, weekData.weekEnd)
+  const [options, { weekData, events }] = await Promise.all([
+    optionsPromise,
+    getWeekData(studioId, weekStart).then(async (weekData) => ({
+      weekData,
+      events: await getTimetableEvents(studioId, weekData.weekStart, weekData.weekEnd),
+    })),
+  ])
+  const { classes, instructors } = toOptions(options)
 
   const isCurrentWeek = weekStart === getMondayStr(new Date(localDateStr() + "T12:00:00Z"))
 

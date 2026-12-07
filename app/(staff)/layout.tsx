@@ -13,23 +13,17 @@ export default async function StaffLayout({
   const user = await getUser()
   if (!user) redirect("/login")
 
-  const role = await getUserRole()
-  if (role !== "owner" && role !== "admin" && role !== "staff") redirect("/login")
+  // One round of database calls instead of three (each costs 0.5-2s on
+  // Supabase Free). The studio and profile are only shown once the role check
+  // below has passed.
   const studioId = await getStudioId()
-
   const supabase = await createClient()
-
-  const { data: studio } = await supabase
-    .from("studios")
-    .select("*")
-    .eq("id", studioId)
-    .single()
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("id", user.id)
-    .single()
+  const [role, { data: studio }, { data: profile }] = await Promise.all([
+    getUserRole(studioId),
+    supabase.from("studios").select("*").eq("id", studioId).single(),
+    supabase.from("profiles").select("*").eq("id", user.id).single(),
+  ])
+  if (role !== "owner" && role !== "admin" && role !== "staff") redirect("/login")
 
   return (
     <div className="min-h-screen">

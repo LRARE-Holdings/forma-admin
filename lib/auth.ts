@@ -36,23 +36,25 @@ export const getUser = cache(async (): Promise<SessionUser | null> => {
   return { id: claims.sub, email: typeof claims.email === "string" ? claims.email : undefined }
 })
 
-export async function getUserRole(
-  studioId?: string
-): Promise<UserRole | null> {
-  const resolvedStudioId = studioId ?? (await getStudioId())
-  const user = await getUser()
-
-  if (!user) return null
-
+// The layout and the page both ask for the role (and the staff pages for the
+// instructor); cache() makes that one database call per request, not two.
+const roleFor = cache(async (studioId: string, userId: string): Promise<UserRole | null> => {
   const supabase = await createClient()
   const { data: membership } = await supabase
     .from("studio_memberships")
     .select("role")
-    .eq("studio_id", resolvedStudioId)
-    .eq("profile_id", user.id)
+    .eq("studio_id", studioId)
+    .eq("profile_id", userId)
     .single()
-
   return (membership?.role as UserRole) ?? null
+})
+
+export async function getUserRole(
+  studioId?: string
+): Promise<UserRole | null> {
+  const [resolvedStudioId, user] = await Promise.all([studioId ?? getStudioId(), getUser()])
+  if (!user) return null
+  return roleFor(resolvedStudioId, user.id)
 }
 
 /**
@@ -120,18 +122,19 @@ export async function instructorNeedsSetup(studioId?: string): Promise<boolean> 
   return (!instructor.bio || instructor.bio.trim() === "") && !instructor.photo_url
 }
 
-export async function getInstructorForUser(studioId?: string) {
-  const resolvedStudioId = studioId ?? (await getStudioId())
-  const user = await getUser()
-  if (!user) return null
-
+const instructorFor = cache(async (studioId: string, userId: string) => {
   const supabase = await createClient()
   const { data: instructor } = await supabase
     .from("instructors")
     .select("*")
-    .eq("studio_id", resolvedStudioId)
-    .eq("profile_id", user.id)
+    .eq("studio_id", studioId)
+    .eq("profile_id", userId)
     .single()
-
   return instructor
+})
+
+export async function getInstructorForUser(studioId?: string) {
+  const [resolvedStudioId, user] = await Promise.all([studioId ?? getStudioId(), getUser()])
+  if (!user) return null
+  return instructorFor(resolvedStudioId, user.id)
 }

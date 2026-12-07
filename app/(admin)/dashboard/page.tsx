@@ -25,11 +25,12 @@ export default async function OverviewPage() {
   const studioId = await getStudioId()
   const user = await getUser()
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("full_name")
-    .eq("id", user!.id)
-    .single()
+  // Each wait on the database costs 0.5-2s on Supabase Free, so independent
+  // lookups run together.
+  const [{ data: profile }, role] = await Promise.all([
+    supabase.from("profiles").select("full_name").eq("id", user!.id).single(),
+    getUserRole(studioId),
+  ])
 
   const firstName = profile?.full_name?.split(" ")[0] ?? "there"
 
@@ -46,16 +47,16 @@ export default async function OverviewPage() {
   lastWeekSameDay.setDate(ukToday.getDate() - 7)
   const lastWeekSameDayStr = dateToDateStr(lastWeekSameDay)
 
-  const role = await getUserRole(studioId)
   const canSeeMoney = !!role && ADMIN_ROLES.includes(role)
 
   // Bookings pointing at a slot that is no longer live. Checked on every
   // dashboard load because this failure produces no error and no log — the
-  // only signal it ever gave was a member standing in the car park.
-  const stranded =
+  // only signal it ever gave was a member standing in the car park. Started
+  // here and awaited with the batch below.
+  const strandedPromise =
     role && ADMIN_ROLES.includes(role)
-      ? await findStrandedBookings(studioId)
-      : []
+      ? findStrandedBookings(studioId)
+      : Promise.resolve([])
 
   // Fetch data in parallel
   // Fill rate compares the last 4 complete weeks with the 4 before, ending
@@ -75,7 +76,7 @@ export default async function OverviewPage() {
   const prevMonthSameDay = `${prevMonthStart.slice(0, 8)}${today.slice(8)}`
   const prevMonthTo = prevMonthSameDay < prevMonthEnd ? prevMonthSameDay : prevMonthEnd
 
-  const [scheduleRes, bookingsTodayRes, members, revenue, recentBookingsRes, studioRes, classesCountRes, scheduleCountRes, teamCountRes, recentClassBookings, bookingsLastWeekRes, sessionFill, prevMonthRevenue] =
+  const [scheduleRes, bookingsTodayRes, members, revenue, recentBookingsRes, studioRes, classesCountRes, scheduleCountRes, teamCountRes, recentClassBookings, bookingsLastWeekRes, sessionFill, prevMonthRevenue, stranded] =
     await Promise.all([
       // Today's schedule (rule date window applied below)
       supabase
@@ -85,10 +86,10 @@ export default async function OverviewPage() {
         .eq("day_of_week", dow)
         .eq("is_active", true)
         .order("start_time"),
-      // Bookings today
+      // Bookings today (also counted per slot below)
       supabase
         .from("bookings")
-        .select("id")
+        .select("id, schedule_id")
         .eq("studio_id", studioId)
         .eq("date", today)
         .eq("status", "confirmed"),
@@ -170,6 +171,7 @@ export default async function OverviewPage() {
       canSeeMoney
         ? getLedgerSummary(studioId, prevMonthStart, prevMonthTo).then((s) => s.gross_sales, () => 0)
         : Promise.resolve(0),
+      strandedPromise,
     ])
 
   // Drop today's slots whose parent rule's date window doesn't cover today.
@@ -229,12 +231,7 @@ export default async function OverviewPage() {
     : undefined
 
   // Get booking counts per schedule slot for today
-  const { data: todayBookings } = await supabase
-    .from("bookings")
-    .select("schedule_id")
-    .eq("studio_id", studioId)
-    .eq("date", today)
-    .eq("status", "confirmed")
+  const todayBookings = bookingsTodayRes.data
 
   const bookingsBySlot: Record<string, number> = {}
   for (const b of todayBookings ?? []) {

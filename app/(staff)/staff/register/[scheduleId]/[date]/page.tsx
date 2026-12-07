@@ -23,28 +23,29 @@ export default async function RegisterPage({ params }: Props) {
 
   if (!user || !instructor) notFound()
 
-  // Fetch schedule slot — verify it belongs to this instructor
-  const { data: slot } = await supabase
-    .from("schedule")
-    .select("*, classes(*), instructors(name)")
-    .eq("id", scheduleId)
-    .eq("studio_id", studioId)
-    .eq("instructor_id", instructor.id)
-    .single()
+  // The slot (which must belong to this instructor) and its bookings, fetched
+  // together; the bookings are only used once the slot check below passes.
+  const [{ data: slot }, { data: bookings }] = await Promise.all([
+    supabase
+      .from("schedule")
+      .select("*, classes(*), instructors(name)")
+      .eq("id", scheduleId)
+      .eq("studio_id", studioId)
+      .eq("instructor_id", instructor.id)
+      .single(),
+    supabase
+      .from("bookings")
+      .select("id, profile_id, payment_method, attendance_status, profiles:profile_id(full_name)")
+      .eq("studio_id", studioId)
+      .eq("schedule_id", scheduleId)
+      .eq("date", date)
+      .eq("status", "confirmed"),
+  ])
 
   if (!slot) notFound()
 
   const cls = slot.classes as { name: string; slug: string; duration_mins: number; price_pence: number; capacity: number }
   const capacity = cls.capacity ?? 10
-
-  // Fetch bookings for this slot and date
-  const { data: bookings } = await supabase
-    .from("bookings")
-    .select("id, profile_id, payment_method, attendance_status, profiles:profile_id(full_name)")
-    .eq("studio_id", studioId)
-    .eq("schedule_id", scheduleId)
-    .eq("date", date)
-    .eq("status", "confirmed")
 
   const attendees = (bookings ?? []).map((b) => {
     const profile = (b as Record<string, unknown>).profiles as { full_name: string | null } | null

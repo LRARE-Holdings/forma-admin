@@ -12,13 +12,10 @@ export default async function StaffPage() {
   const supabase = await createClient()
   const studioId = await getStudioId()
   const user = await getUser()
-  const instructor = await getInstructorForUser()
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("full_name")
-    .eq("id", user!.id)
-    .single()
+  const [instructor, { data: profile }] = await Promise.all([
+    getInstructorForUser(studioId),
+    supabase.from("profiles").select("full_name").eq("id", user!.id).single(),
+  ])
 
   const firstName = profile?.full_name?.split(" ")[0] ?? "there"
 

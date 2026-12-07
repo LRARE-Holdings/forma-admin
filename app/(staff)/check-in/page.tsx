@@ -27,16 +27,18 @@ export default async function DoorCheckInPage({
 }) {
   const [{ class: chosenId }, role, studioId] = await Promise.all([searchParams, getUserRole(), getStudioId()])
 
-  const instructor = role === "staff" ? await getInstructorForUser() : null
-  if (role === "staff" && !instructor) {
-    return <Notice title="No instructor profile">Ask the studio to link your account to your instructor profile.</Notice>
-  }
-
-  // Today's classes, in UK time (the server runs in UTC).
+  // Today's classes, in UK time (the server runs in UTC). Fetched together
+  // with the instructor lookup: each wait costs 0.5-2s on Supabase Free.
   const today = localDateStr()
   const monday = new Date(`${today}T00:00:00`)
   monday.setDate(monday.getDate() - ukDayOfWeek())
-  const { slots } = await getWeekData(studioId, dateToDateStr(monday))
+  const [instructor, { slots }] = await Promise.all([
+    role === "staff" ? getInstructorForUser(studioId) : Promise.resolve(null),
+    getWeekData(studioId, dateToDateStr(monday)),
+  ])
+  if (role === "staff" && !instructor) {
+    return <Notice title="No instructor profile">Ask the studio to link your account to your instructor profile.</Notice>
+  }
   const todays = slots
     .filter((s) => s.date === today && !s.isSkipped && !s.isHoliday)
     .filter((s) => !instructor || s.instructorId === instructor.id)
