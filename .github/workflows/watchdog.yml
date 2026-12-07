@@ -10,8 +10,10 @@
 # and again when things recover. Alerts need these repository secrets:
 #   TELEGRAM_TOKEN, TELEGRAM_CHAT_ID, NTFY_TOPIC (any of them can be missing).
 #
-# GitHub sometimes starts scheduled runs a few minutes late; that's fine for
-# a backstop.
+# GitHub treats the schedule as a hint: in practice this ran only every 5–9
+# hours (Dec 2026), so it's a slow backstop, not the outage alarm. The outage
+# alarm is Healthchecks.io: the in-app monitor pings it every 5 minutes
+# (MONITOR_HEARTBEAT_URL) and it alerts when the pings stop.
 
 name: Watchdog
 

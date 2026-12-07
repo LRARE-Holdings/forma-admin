@@ -238,7 +238,8 @@ export async function runMonitor(options: { force?: boolean; only?: string[] } =
       p_results: results.map((r) => ({ key: r.key, status: r.status, ms: typeof r.ms === "number" ? r.ms : "" })),
     })
   }
-  await db.from("monitor_runs").insert({ job: "monitor", ok: true, duration_ms: durationMs, note: `${results.length} checks` })
+  const { error: runError } = await db.from("monitor_runs").insert({ job: "monitor", ok: true, duration_ms: durationMs, note: `${results.length} checks` })
+  if (!runError) await pingHeartbeat()
   if (new Date().getMinutes() < 5) await db.rpc("monitor_prune")
 
   return {
@@ -247,6 +248,23 @@ export async function runMonitor(options: { force?: boolean; only?: string[] } =
     alerted,
     results: results.map((r) => ({ key: r.key, status: r.status, summary: r.summary })),
     durationMs,
+  }
+}
+
+/**
+ * Dead man's switch. Every run that gets as far as writing to the database
+ * pings MONITOR_HEARTBEAT_URL (a Healthchecks.io check). The monitor is
+ * started by pg_cron in Supabase and runs on Vercel, so if either is down the
+ * pings stop, and Healthchecks.io alerts from outside both. It can't alert
+ * itself when the thing it runs on is down; this covers that.
+ */
+async function pingHeartbeat(): Promise<void> {
+  const url = process.env.MONITOR_HEARTBEAT_URL
+  if (!url) return
+  try {
+    await fetch(url, { method: "POST", cache: "no-store", signal: AbortSignal.timeout(5000) })
+  } catch (e) {
+    console.error("[monitor] heartbeat ping failed:", e instanceof Error ? e.message : e)
   }
 }
 

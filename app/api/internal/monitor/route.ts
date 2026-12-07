@@ -9,8 +9,9 @@ export const maxDuration = 60
  * POST /api/internal/monitor
  *
  * Runs the health checks that are due and sends any alerts. Called every five
- * minutes by the `monitor` pg_cron job in Supabase. The GitHub Actions
- * watchdog checks from outside that this keeps happening (via /api/health).
+ * minutes by the `monitor` pg_cron job in Supabase. Each run pings
+ * Healthchecks.io (MONITOR_HEARTBEAT_URL), which alerts if the runs stop; the
+ * GitHub Actions watchdog is a slower backstop (via /api/health).
  */
 export async function POST(request: Request) {
   if (request.headers.get("authorization") !== `Bearer ${process.env.CRON_SECRET}`) {
