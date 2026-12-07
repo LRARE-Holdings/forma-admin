@@ -284,3 +284,15 @@ Found during a codebase review. Both applied the same day.
   days) and `monitor_daily` (120 days) for uptime and speed, and
   `monitor_record_results()` / `monitor_jobs()`. Applied 2026-11-27 (the
   alerted_at part as "error_group_alerting").
+- `20261207_30_realtime_off_and_cron_trim.sql` — for Supabase Free: drops
+  `bookings` and `waitlist` from the `supabase_realtime` publication (Realtime
+  was 52% of DB time) and changes `cron-history-cleanup` to keep 1 day of
+  `cron.job_run_details` (but always each job's last 14 runs, for the
+  monitor). Applied 2026-12-07; `vacuum full net._http_response` run by hand
+  the same day (15 MB → 248 kB).
+- `20261207_31_bookings_fingerprint.sql` — `bookings_fingerprint(studio)`,
+  a ~1 ms security-invoker hash of bookings from 14 days ago onwards. The
+  admin Overview and Timetable check it every 15s while visible
+  (`components/dashboard/booking-auto-refresh.tsx`) and reload only when it
+  changes, in place of Realtime. Applied 2026-12-07; RLS checked (admin sees
+  the studio's bookings, a member only their own).

@@ -16,7 +16,7 @@ import { PageHeader } from "@/components/shared/page-header"
 import { OnboardingChecklist } from "@/components/dashboard/onboarding-checklist"
 import { StrandedBookingsBanner } from "@/components/dashboard/stranded-bookings-banner"
 import { TodayCancelButton } from "@/components/dashboard/today-cancel-button"
-import { RealtimeBookingListener } from "@/components/dashboard/realtime-booking-listener"
+import { BookingAutoRefresh } from "@/components/dashboard/booking-auto-refresh"
 
 export const dynamic = "force-dynamic"
 
@@ -466,7 +466,7 @@ export default async function OverviewPage() {
           </div>
         </div>
       </div>
-      <RealtimeBookingListener studioId={studioId} />
+      <BookingAutoRefresh studioId={studioId} />
     </>
   )
 }
