@@ -36,6 +36,8 @@ function paymentLabel(method: string) {
       return "Membership"
     case "complimentary":
       return "Comp"
+    case "birthday":
+      return "Birthday"
     default:
       return "Drop-in"
   }
@@ -49,6 +51,8 @@ function paymentStyle(method: string) {
       return "bg-purple-100 text-purple-700"
     case "complimentary":
       return "bg-green-100 text-green-700"
+    case "birthday":
+      return "bg-pink-100 text-pink-700"
     default:
       return "bg-ember/12 text-ember"
   }

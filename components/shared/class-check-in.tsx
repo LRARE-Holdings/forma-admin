@@ -23,6 +23,7 @@ const PAYMENT_LABEL: Record<string, string> = {
   pack_credit: "Pack",
   membership: "Membership",
   complimentary: "Comp",
+  birthday: "Birthday",
   stripe: "Drop-in",
 }
 

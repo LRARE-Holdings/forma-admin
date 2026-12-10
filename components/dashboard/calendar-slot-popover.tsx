@@ -40,6 +40,8 @@ function paymentLabel(method: string) {
       return "Membership"
     case "complimentary":
       return "Comp"
+    case "birthday":
+      return "Birthday"
     default:
       return "Drop-in"
   }

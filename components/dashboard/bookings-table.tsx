@@ -32,6 +32,7 @@ const PAYMENT_BADGES: Record<string, { className: string; label: string }> = {
   pack_credit: { className: "bg-gold/15 text-gold", label: "Pack credit" },
   membership: { className: "bg-clay/15 text-clay", label: "Membership" },
   complimentary: { className: "bg-warm-grey/10 text-warm-grey", label: "Comp" },
+  birthday: { className: "bg-pink-100 text-pink-700", label: "Birthday" },
 }
 
 export function BookingsTable({ bookings, members }: BookingsTableProps) {

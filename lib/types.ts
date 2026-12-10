@@ -134,7 +134,7 @@ export interface ScheduleRule {
 }
 
 export type BookingStatus = "confirmed" | "cancelled"
-export type PaymentMethod = "stripe" | "pack_credit" | "complimentary" | "membership"
+export type PaymentMethod = "stripe" | "pack_credit" | "complimentary" | "membership" | "birthday"
 export type AttendanceStatus = "attended" | "no_show" | "late_cancel"
 
 export type BillingInterval = "week" | "month" | "year"
