@@ -10,15 +10,23 @@ import type { CheckArea, CheckResult, CheckStatus, LiveStudio } from "./types"
  *
  * `every` is how often a check is worth running, in minutes. The monitor runs
  * every five; slower checks (certificates, domain renewals) keep their last
- * result in between.
+ * result in between. Which checks run when is decided in schedule.ts.
  */
 export interface CheckDef {
   key: string
   label: string
   area: CheckArea
   every: number
+  /**
+   * Loads a real page of one of our apps, which costs the database several
+   * queries. These are spread out and only repeated quickly while down.
+   */
+  page?: boolean
   run: () => Promise<CheckResult>
 }
+
+/** How often each page is loaded while it's working, in minutes. */
+export const PAGE_EVERY = 30
 
 const TIMEOUT_MS = 8000
 const DAY = 86_400_000
@@ -95,7 +103,8 @@ function pageCheck(
   const def = { key, label, area: "site" as const }
   return {
     ...def,
-    every: 5,
+    every: PAGE_EVERY,
+    page: true,
     run: async () => {
       // One quiet retry: a single dropped request isn't an outage.
       let last = ""
@@ -632,23 +641,14 @@ function stripeChecks(db: SupabaseClient, studios: LiveStudio[]): CheckDef[] {
               { created: { gte: Math.floor((Date.now() - 2 * DAY) / 1000) }, limit: 100 },
               { stripeAccount: s.stripe_account_id! }
             )
-            for (const pi of pis.data) {
-              if (pi.status !== "succeeded" || Date.now() / 1000 - pi.created < 900) continue
+            const due = pis.data.filter(
+              (pi) => pi.status === "succeeded" && Date.now() / 1000 - pi.created >= 900 && deliveredIn(pi.metadata?.type)
+            )
+            const delivered = await deliveredPayments(db, due)
+            for (const pi of due) {
               const type = pi.metadata?.type
-              let found: boolean | null = null
-              if (type === "pack_tier") {
-                found = await exists(db, "class_packs", "stripe_session_id", pi.id)
-              } else if (type === "drop_in_class" || type === "waitlist_claim") {
-                found = await exists(db, "bookings", "stripe_session_id", pi.id)
-              } else if (type === "gift_card") {
-                const { data } = await db.from("gift_cards").select("status").eq("stripe_payment_intent_id", pi.id).maybeSingle()
-                found = !!data && data.status !== "pending"
-              } else if (type === "event_ticket") {
-                found = await exists(db, "event_tickets", "stripe_payment_intent_id", pi.id)
-              }
-              if (found === null) continue
               checked++
-              if (!found) {
+              if (!delivered.has(pi.id)) {
                 const who = pi.receipt_email ?? pi.metadata?.buyer_email ?? pi.metadata?.profile_id ?? "unknown buyer"
                 missing.push(pi.id)
                 lines.push(`£${(pi.amount / 100).toFixed(2)} ${type} by ${who} at ${ukDateTime(new Date(pi.created * 1000))} (${pi.id})`)
@@ -669,9 +669,50 @@ function stripeChecks(db: SupabaseClient, studios: LiveStudio[]): CheckDef[] {
   ]
 }
 
-async function exists(db: SupabaseClient, table: string, column: string, value: string): Promise<boolean> {
-  const { count } = await db.from(table).select("id", { count: "exact", head: true }).eq(column, value)
-  return (count ?? 0) > 0
+/** Where a payment of this type shows up once it's been delivered. */
+function deliveredIn(type: string | undefined): { table: string; column: string } | null {
+  switch (type) {
+    case "pack_tier":
+      return { table: "class_packs", column: "stripe_session_id" }
+    case "drop_in_class":
+    case "waitlist_claim":
+      return { table: "bookings", column: "stripe_session_id" }
+    case "gift_card":
+      return { table: "gift_cards", column: "stripe_payment_intent_id" }
+    case "event_ticket":
+      return { table: "event_tickets", column: "stripe_payment_intent_id" }
+    default:
+      return null
+  }
+}
+
+/**
+ * Which of these payments made what they paid for: one query per table, not
+ * one per payment. Throws if a query fails, so a struggling database reads as
+ * "couldn't check" and never as "customers paid and got nothing".
+ */
+async function deliveredPayments(
+  db: SupabaseClient,
+  payments: { id: string; metadata?: Record<string, string> | null }[]
+): Promise<Set<string>> {
+  const byTable = new Map<string, { column: string; ids: string[] }>()
+  for (const p of payments) {
+    const where = deliveredIn(p.metadata?.type)
+    if (!where) continue
+    const group = byTable.get(where.table) ?? { column: where.column, ids: [] }
+    group.ids.push(p.id)
+    byTable.set(where.table, group)
+  }
+  const found = new Set<string>()
+  for (const [table, { column, ids }] of byTable) {
+    let query = db.from(table).select(column).in(column, ids)
+    // A gift card row exists from the moment checkout starts.
+    if (table === "gift_cards") query = query.neq("status", "pending")
+    const { data, error } = await query
+    if (error) throw new Error(error.message)
+    for (const row of (data ?? []) as unknown as Record<string, string>[]) found.add(row[column])
+  }
+  return found
 }
 
 // ---------------------------------------------------------------------------

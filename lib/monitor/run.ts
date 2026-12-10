@@ -1,6 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/admin"
 import { buildChecks, type CheckDef } from "./checks"
 import { deliverAlert, type Alert, type AlertLevel } from "./alerts"
+import { pickDue } from "./schedule"
 import { checkInsight, errorInsight, pageLabel } from "./insights"
 import type { CheckResult, CheckStatus, LiveStudio, MonitorConfig } from "./types"
 
@@ -9,8 +10,8 @@ import type { CheckResult, CheckStatus, LiveStudio, MonitorConfig } from "./type
  * one combined alert for anything that went wrong, got worse or recovered.
  *
  * When to alert:
- *   - a check goes bad and stays bad for two runs in a row (ten minutes), so a
- *     single dropped request doesn't wake anyone; `urgent` checks alert at once
+ *   - a check goes bad and is still bad the next time it runs, so a single
+ *     dropped request doesn't wake anyone; `urgent` checks alert at once
  *   - it gets worse (warn → down) or eases (down → warn)
  *   - it's still down three hours after the last alert (a reminder)
  *   - it recovers after an alert went out
@@ -112,14 +113,8 @@ export async function runMonitor(options: { force?: boolean; only?: string[] } =
   const previous = new Map((stored.data ?? []).map((r) => [r.key, r as StoredCheck]))
   const defs = buildChecks(db, studios)
 
-  // A check is due once its interval has passed, with a minute's slack so a
-  // run that starts a few seconds early doesn't skip a beat.
-  const due = defs.filter((d) => {
-    if (options.only && !options.only.includes(d.key)) return false
-    if (options.force) return true
-    const last = previous.get(d.key)?.checked_at
-    return !last || Date.now() - new Date(last).getTime() >= (d.every - 1) * 60_000
-  })
+  const wanted = options.only ? defs.filter((d) => options.only!.includes(d.key)) : defs
+  const due = options.force ? wanted : pickDue(wanted, previous)
 
   // On the Supabase Free plan (Nano: 0.5 GB, a small share of a CPU) firing
   // every check at once made the database stall for seconds, and the monitor

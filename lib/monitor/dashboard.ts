@@ -170,23 +170,39 @@ function dayList(n: number): string[] {
   return out
 }
 
+/** Runs on every monitor run, so its count is how many runs a day had. */
+const EVERY_RUN = "supabase.database"
+
+/**
+ * A working page is checked every 30 minutes but a broken one every 5, so
+ * counting checks alone would make one bad hour look like six. Count a page's
+ * day in monitor runs instead: each bad check is one run, the rest were fine.
+ * (Checks that always ran every five minutes come out the same as before.)
+ */
+function uptimeCounts(key: string, d: { runs: number; ok: number; warn: number }, monitorRuns: number | undefined) {
+  const runs = /^site\.(public|timetable|admin|checkout|gift)\./.test(key) ? Math.max(d.runs, monitorRuns ?? 0) : d.runs
+  return { runs, ok: runs - (d.runs - d.ok - d.warn) }
+}
+
 export async function loadUptime(db: DB, rows: { key: string; label: string; sub: string }[], checks: CheckRow[]): Promise<UptimeRow[]> {
   const days = dayList(90)
   const { data } = await db.from("monitor_daily").select("check_key, day, runs, ok, warn, down, ms_sum, ms_count")
-    .in("check_key", rows.map((r) => r.key)).gte("day", days[0])
+    .in("check_key", [...new Set([...rows.map((r) => r.key), EVERY_RUN])]).gte("day", days[0])
   const byKey = new Map<string, Map<string, { runs: number; ok: number; warn: number; down: number }>>()
   for (const d of data ?? []) {
     if (!byKey.has(d.check_key)) byKey.set(d.check_key, new Map())
     byKey.get(d.check_key)!.set(d.day, d)
   }
+  const everyRun = byKey.get(EVERY_RUN)
   return rows.map((r) => {
     const m = byKey.get(r.key) ?? new Map()
     let runs = 0, ok = 0
     const list = days.map((day) => {
       const d = m.get(day)
       if (!d || !d.runs) return { day, state: "none" as const, ok: 0, runs: 0 }
-      runs += d.runs
-      ok += d.ok + d.warn
+      const counted = uptimeCounts(r.key, d, everyRun?.get(day)?.runs)
+      runs += counted.runs
+      ok += counted.ok
       // A day counts as down if it was down for 30+ minutes (6 checks).
       const state = d.down >= 6 ? "down" as const : d.down > 0 || d.warn >= 6 ? "warn" as const : "ok" as const
       return { day, state, ok: d.ok + d.warn, runs: d.runs }
@@ -204,10 +220,15 @@ export async function loadSpeed(db: DB, keyPrefix: string): Promise<{ at: string
 }
 
 export async function uptimeSince(db: DB, keys: string[], days: number): Promise<number | null> {
-  const { data } = await db.from("monitor_daily").select("runs, ok, warn").in("check_key", keys)
-    .gte("day", dayList(days)[0])
+  const { data } = await db.from("monitor_daily").select("check_key, day, runs, ok, warn")
+    .in("check_key", [...new Set([...keys, EVERY_RUN])]).gte("day", dayList(days)[0])
+  const everyRun = new Map((data ?? []).filter((d) => d.check_key === EVERY_RUN).map((d) => [d.day, d.runs as number]))
   let runs = 0, ok = 0
-  for (const d of data ?? []) { runs += d.runs; ok += d.ok + d.warn }
+  for (const d of (data ?? []).filter((x) => keys.includes(x.check_key))) {
+    const counted = uptimeCounts(d.check_key, d, everyRun.get(d.day))
+    runs += counted.runs
+    ok += counted.ok
+  }
   return runs ? (ok / runs) * 100 : null
 }
 
