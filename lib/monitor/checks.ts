@@ -393,6 +393,7 @@ function supabaseChecks(db: SupabaseClient): CheckDef[] {
 // ---------------------------------------------------------------------------
 
 const HEARTBEATS: { job: string; label: string; hours: number }[] = [
+  { job: "admin.db-restart", label: "Nightly database restart (01:00)", hours: 26 },
   { job: "admin.daily", label: "Nightly Stripe sync (03:00)", hours: 26 },
   { job: "admin.gift-cards", label: "Gift card deliveries (08:00)", hours: 26 },
   { job: "public.birthdays", label: "Birthday emails (08:00)", hours: 26 },

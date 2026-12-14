@@ -4,6 +4,10 @@
   ],
   "crons": [
     {
+      "path": "/api/internal/db-restart",
+      "schedule": "0 1 * * *"
+    },
+    {
       "path": "/api/cron",
       "schedule": "0 3 * * *"
     },

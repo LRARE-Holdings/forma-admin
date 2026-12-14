@@ -116,6 +116,12 @@ export async function proxy(request: NextRequest) {
   const host = request.headers.get("host") || ""
   const { pathname } = request.nextUrl
 
+  // The database restart route runs while Supabase is hung: the studio lookup
+  // and session check below would block on it. The route checks its own secret.
+  if (pathname === "/api/internal/db-restart") {
+    return NextResponse.next()
+  }
+
   // --- Resolve studio from domain ---
   const studioId = await resolveStudioId(host)
 

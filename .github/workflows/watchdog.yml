@@ -9,6 +9,8 @@
 #   - the latest Vercel deploy of either app failed
 # and again when things recover. Alerts need these repository secrets:
 #   TELEGRAM_TOKEN, TELEGRAM_CHAT_ID, NTFY_TOPIC (any of them can be missing).
+# With DB_RESTART_SECRET set it also asks the admin app to restart Supabase
+# when the database is unreachable (/api/internal/db-restart).
 #
 # GitHub treats the schedule as a hint: in practice this ran only every 5–9
 # hours (Dec 2026), so it's a slow backstop, not the outage alarm. The outage
@@ -38,7 +40,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - name: Restore last state
         uses: actions/cache/restore@v4
@@ -53,6 +55,7 @@ jobs:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          DB_RESTART_SECRET: ${{ secrets.DB_RESTART_SECRET }}
           TEST_ONLY: ${{ inputs.test || false }}
         run: |
           set -u
@@ -96,6 +99,13 @@ jobs:
           health=$(curl -s --max-time 15 "https://admin.burnmatstudio.co.uk/api/health" || true)
           if ! echo "$health" | jq -e '.database == "ok"' >/dev/null 2>&1; then
             problems+=("The admin app can't reach the database (Supabase)")
+            # Ask the admin app to restart Supabase. It checks for itself that the
+            # database is really down and isn't already restarting.
+            if [ -n "${DB_RESTART_SECRET:-}" ]; then
+              restart=$(curl -s --max-time 100 -X POST -H "authorization: Bearer ${DB_RESTART_SECRET}" \
+                "https://admin.burnmatstudio.co.uk/api/internal/db-restart" | jq -r '"\(.action): \(.reason)"' 2>/dev/null || echo "no answer")
+              echo "Restart: ${restart}"
+            fi
           else
             last=$(echo "$health" | jq -r '.monitor_last_run // empty')
             if [ -n "$last" ]; then
