@@ -6,8 +6,8 @@ export const maxDuration = 60
 /**
  * POST /api/internal/event-jobs
  *
- * Called every minute by the `event-jobs` pg_cron job (see
- * supabase/migrations/20260923_02_event_jobs_cron.sql). Sends "tickets are on
+ * Called every five minutes by the `monitor` pg_cron job (see
+ * supabase/migrations/20261214_34_one_cron_job_for_free.sql). Sends "tickets are on
  * sale" alerts and offers freed event places to the waitlist.
  *
  * Nothing about who can buy depends on this running — sale times, holds and

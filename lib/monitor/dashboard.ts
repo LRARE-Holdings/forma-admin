@@ -411,12 +411,10 @@ export interface JobRow {
 }
 
 const PG_JOBS: Record<string, [string, string]> = {
-  "event-jobs": ["Event reminders and ticket holds", "every 5 minutes"],
-  "waitlist-expiry": ["Waitlist offers expiring", "every 5 minutes"],
   "instructor-schedule-reminder": ["Instructors' weekly schedule email", "Sundays 10:00"],
   "owner-weekly-summary": ["Lucy's weekly summary email", "Mondays 07:00"],
   "cron-history-cleanup": ["Job history clean-up", "daily 03:30"],
-  monitor: ["Status checks (this page)", "every 5 minutes"],
+  monitor: ["Status checks, waitlist offers expiring, event reminders and ticket holds", "every 5 minutes"],
 }
 
 const VERCEL_JOBS: [string, string, string][] = [

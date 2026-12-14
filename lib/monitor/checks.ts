@@ -366,10 +366,11 @@ function supabaseChecks(db: SupabaseClient): CheckDef[] {
             lines.push(`${plural(data.http_failures, "call")} from the database to the apps failed in 15 min`)
             if (data.http_failure_sample) lines.push(`Latest: ${data.http_failure_sample}`)
           }
-          // Both run every five minutes (event-jobs at :02, :07…, waitlist-expiry
-          // at :03, :08…, off the monitor's minute).
+          // Since 2026-12-14 one pg_cron job, `monitor`, runs every five minutes
+          // and also calls waitlist-expiry and event-jobs (migration 34): one
+          // run instead of three keeps pg_cron's history writes down on Free.
           const late: string[] = []
-          for (const [job, maxMinutes] of [["event-jobs", 15], ["waitlist-expiry", 15]] as const) {
+          for (const [job, maxMinutes] of [["monitor", 15]] as const) {
             const last = data.cron_last_success[job]
             if (last && Date.now() - new Date(last).getTime() > maxMinutes * 60_000) late.push(job)
           }
