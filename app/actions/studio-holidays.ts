@@ -2,6 +2,7 @@
 
 import { runAction, type ActionFailure } from "@/lib/action-result"
 import { revalidatePath } from "next/cache"
+import { refreshPublicSite } from "@/lib/public-site"
 import { createClient } from "@/lib/supabase/server"
 import { requireAdmin } from "@/lib/auth"
 import { getStudioId } from "@/lib/studio-context"
@@ -91,6 +92,7 @@ export async function createStudioHoliday(formData: FormData): Promise<{
       totalRefundFailed += result.refundFailedCount
     }
 
+    await refreshPublicSite()
     revalidatePath("/dashboard/timetable")
     revalidatePath("/dashboard")
 
@@ -115,6 +117,7 @@ export async function deleteStudioHoliday(holidayId: string): Promise<void | Act
 
     if (error) throw new Error(error.message)
 
+    await refreshPublicSite()
     revalidatePath("/dashboard/timetable")
     revalidatePath("/dashboard")
   })

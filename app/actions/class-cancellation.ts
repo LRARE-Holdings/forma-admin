@@ -1,6 +1,7 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import { refreshPublicSite } from "@/lib/public-site"
 import { createClient } from "@/lib/supabase/server"
 import { requireManager } from "@/lib/auth"
 import { getStudioId } from "@/lib/studio-context"
@@ -228,6 +229,7 @@ export async function cancelClassInstance(
     .eq("date", date)
     .in("status", ["waiting", "offered"])
 
+  await refreshPublicSite()
   revalidatePath("/dashboard/bookings")
   revalidatePath("/dashboard/timetable")
   revalidatePath("/dashboard")

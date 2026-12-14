@@ -1,6 +1,7 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import { refreshPublicSite } from "@/lib/public-site"
 import { createClient } from "@/lib/supabase/server"
 import { requireAdmin } from "@/lib/auth"
 import { getStudioId } from "@/lib/studio-context"
@@ -121,6 +122,7 @@ export async function setClassDiscount(
     }
   }
 
+  await refreshPublicSite()
   revalidatePath("/dashboard/classes")
 
   return {
@@ -174,6 +176,7 @@ export async function clearClassDiscount(classIds: string[]): Promise<DiscountRe
     }
   }
 
+  await refreshPublicSite()
   revalidatePath("/dashboard/classes")
   return { updated: classes.length }
 }

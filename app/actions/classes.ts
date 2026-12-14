@@ -2,6 +2,7 @@
 
 import { runAction } from "@/lib/action-result"
 import { revalidatePath } from "next/cache"
+import { refreshPublicSite } from "@/lib/public-site"
 import { createClient } from "@/lib/supabase/server"
 import { requireAdmin } from "@/lib/auth"
 import { getStudioId } from "@/lib/studio-context"
@@ -78,6 +79,7 @@ export async function createClass(
     }
   }
 
+  await refreshPublicSite()
   revalidatePath("/dashboard/classes")
 }
 
@@ -139,6 +141,7 @@ export async function updateClass(classId: string, formData: FormData) {
       }
     }
 
+    await refreshPublicSite()
     revalidatePath("/dashboard/classes")
   })
 }
@@ -223,6 +226,7 @@ export async function deleteClass(classId: string) {
       }
     }
 
+    await refreshPublicSite()
     revalidatePath("/dashboard/classes")
   })
 }

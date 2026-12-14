@@ -2,6 +2,7 @@
 
 import { runAction, type ActionFailure } from "@/lib/action-result"
 import { revalidatePath } from "next/cache"
+import { refreshPublicSite } from "@/lib/public-site"
 import { createClient } from "@/lib/supabase/server"
 import { requireManager } from "@/lib/auth"
 import { getStudioId } from "@/lib/studio-context"
@@ -49,6 +50,7 @@ export async function skipClassInstance(
       reason || "Class skipped this week"
     )
 
+    await refreshPublicSite()
     revalidatePath("/dashboard/timetable")
     revalidatePath("/dashboard")
 
@@ -77,6 +79,7 @@ export async function unskipClassInstance(
 
     if (error) throw new Error(error.message)
 
+    await refreshPublicSite()
     revalidatePath("/dashboard/timetable")
     revalidatePath("/dashboard")
   })

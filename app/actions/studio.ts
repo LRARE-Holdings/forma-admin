@@ -2,6 +2,7 @@
 
 import { runAction } from "@/lib/action-result"
 import { revalidatePath } from "next/cache"
+import { refreshPublicSite } from "@/lib/public-site"
 import { createClient } from "@/lib/supabase/server"
 import { requireAdmin } from "@/lib/auth"
 import { getStudioId } from "@/lib/studio-context"
@@ -23,6 +24,7 @@ export async function updateStudioSettings(formData: FormData) {
       .eq("id", studioId)
 
     if (error) throw new Error(error.message)
+    await refreshPublicSite()
     revalidatePath("/dashboard/settings")
     revalidatePath("/dashboard")
   })
@@ -40,6 +42,7 @@ export async function updateFirstClassFree(enabled: boolean) {
       .eq("id", studioId)
 
     if (error) throw new Error(error.message)
+    await refreshPublicSite()
     revalidatePath("/dashboard/settings")
   })
 }

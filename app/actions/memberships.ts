@@ -2,6 +2,7 @@
 
 import { runAction } from "@/lib/action-result"
 import { revalidatePath } from "next/cache"
+import { refreshPublicSite } from "@/lib/public-site"
 import { createClient } from "@/lib/supabase/server"
 import { requireAdmin } from "@/lib/auth"
 import { getStudioId } from "@/lib/studio-context"
@@ -74,6 +75,7 @@ export async function createMembershipTier(formData: FormData) {
       }
     }
 
+    await refreshPublicSite()
     revalidatePath("/dashboard/memberships")
   })
 }
@@ -142,6 +144,7 @@ export async function updateMembershipTier(tierId: string, formData: FormData) {
       }
     }
 
+    await refreshPublicSite()
     revalidatePath("/dashboard/memberships")
   })
 }
@@ -181,6 +184,7 @@ export async function deleteMembershipTier(tierId: string) {
       }
     }
 
+    await refreshPublicSite()
     revalidatePath("/dashboard/memberships")
   })
 }

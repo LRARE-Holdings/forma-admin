@@ -2,6 +2,7 @@
 
 import { runAction, unwrap } from "@/lib/action-result"
 import { revalidatePath } from "next/cache"
+import { refreshPublicSite } from "@/lib/public-site"
 import { createClient } from "@/lib/supabase/server"
 import { requireManager } from "@/lib/auth"
 import { getStudioId } from "@/lib/studio-context"
@@ -81,6 +82,7 @@ export async function createScheduleRule(formData: FormData): Promise<ScheduleRu
       startTime: start_time,
     }).catch((err) => console.error("[schedule-rules] Notification failed:", err))
 
+    await refreshPublicSite()
     revalidatePath("/dashboard/timetable")
     revalidatePath("/dashboard")
 
@@ -262,6 +264,7 @@ export async function splitScheduleRule(
       }).catch((err) => console.error("[schedule-rules] Notification failed:", err))
     }
 
+    await refreshPublicSite()
     revalidatePath("/dashboard/timetable")
     revalidatePath("/dashboard")
 
@@ -387,6 +390,7 @@ export async function updateScheduleRule(ruleId: string, formData: FormData): Pr
       }
     }
 
+    await refreshPublicSite()
     revalidatePath("/dashboard/timetable")
     revalidatePath("/dashboard")
 
@@ -410,6 +414,7 @@ export async function pauseScheduleRule(ruleId: string) {
       .eq("studio_id", studioId)
 
     if (error) throw new Error(error.message)
+    await refreshPublicSite()
     revalidatePath("/dashboard/timetable")
   })
 }
@@ -432,6 +437,7 @@ export async function resumeScheduleRule(ruleId: string) {
     if (error) throw new Error(error.message)
 
     await materialiseSlots(ruleId)
+    await refreshPublicSite()
     revalidatePath("/dashboard/timetable")
   })
 }
@@ -496,6 +502,7 @@ export async function deleteScheduleRule(ruleId: string) {
       }).catch((err) => console.error("[schedule-rules] Notification failed:", err))
     }
 
+    await refreshPublicSite()
     revalidatePath("/dashboard/timetable")
     revalidatePath("/dashboard")
   })

@@ -1,6 +1,7 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import { refreshPublicSite } from "@/lib/public-site"
 import { createClient } from "@/lib/supabase/server"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { requireAdmin } from "@/lib/auth"
@@ -228,6 +229,7 @@ export async function createEvent(formData: FormData): Promise<ActionResult> {
     await syncEventToStripe(event.id as string, fields, null, stripeAccountId)
   }
 
+  await refreshPublicSite()
   revalidatePath("/dashboard/events")
 }
 
@@ -298,6 +300,7 @@ export async function updateEvent(eventId: string, formData: FormData): Promise<
     await offerWaitlistPlaces(eventId)
   }
 
+  await refreshPublicSite()
   revalidatePath("/dashboard/events")
   revalidatePath(`/dashboard/events/${eventId}`)
 }
@@ -334,6 +337,7 @@ export async function deleteEvent(eventId: string): Promise<ActionResult> {
   await removeEventImage((deleted?.image_url as string | null) ?? null)
   await archiveEventInStripe(deleted)
 
+  await refreshPublicSite()
   revalidatePath("/dashboard/events")
 }
 
@@ -367,6 +371,7 @@ export async function cancelEvent(
     .single()
   await archiveEventInStripe(event)
 
+  await refreshPublicSite()
   revalidatePath("/dashboard/events")
   revalidatePath(`/dashboard/events/${eventId}`)
   return result

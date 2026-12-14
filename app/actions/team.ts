@@ -2,6 +2,7 @@
 
 import { runAction } from "@/lib/action-result"
 import { revalidatePath } from "next/cache"
+import { refreshPublicSite } from "@/lib/public-site"
 import { createClient } from "@/lib/supabase/server"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { requireAdmin } from "@/lib/auth"
@@ -241,6 +242,7 @@ export async function inviteStaffMember(
   // The invite email is sent by the send-email edge function (Supabase Auth hook)
   // which reads studio_id and invite_role from user_metadata for branding + role label
 
+  await refreshPublicSite()
   revalidatePath("/dashboard/team")
   return {}
 }
@@ -294,6 +296,7 @@ export async function removeStaffMember(membershipId: string) {
       .eq("studio_id", studioId)
     if (membershipError) throw new Error(membershipError.message)
 
+    await refreshPublicSite()
     revalidatePath("/dashboard/team")
     revalidatePath("/dashboard/timetable")
   })
@@ -363,6 +366,7 @@ export async function updateStaffRole(
       }
     }
 
+    await refreshPublicSite()
     revalidatePath("/dashboard/team")
   })
 }
@@ -532,6 +536,7 @@ export async function revokeInvite(
     .eq("id", inviteId)
     .eq("studio_id", studioId)
 
+  await refreshPublicSite()
   revalidatePath("/dashboard/team")
   return {}
 }
@@ -556,6 +561,7 @@ export async function updateInstructor(instructorId: string, formData: FormData)
       .eq("studio_id", studioId)
 
     if (error) throw new Error(error.message)
+    await refreshPublicSite()
     revalidatePath("/dashboard/team")
   })
 }
@@ -598,6 +604,7 @@ export async function updateOwnInstructorProfile(formData: FormData) {
       .eq("studio_id", studioId)
 
     if (error) throw new Error(error.message)
+    await refreshPublicSite()
     revalidatePath("/staff")
     revalidatePath("/dashboard/team")
   })
@@ -678,6 +685,7 @@ export async function toggleInstructorRecord(
     }
   }
 
+  await refreshPublicSite()
   revalidatePath("/dashboard/team")
   return {}
 }
@@ -707,6 +715,7 @@ export async function archiveInstructor(instructorId: string) {
     }
     await archiveInstructorRow(supabase, studioId, { id: instructor.id })
 
+    await refreshPublicSite()
     revalidatePath("/dashboard/team")
     revalidatePath("/dashboard/timetable")
   })
@@ -726,6 +735,7 @@ export async function setInstructorOnSite(instructorId: string, show: boolean) {
       .eq("studio_id", studioId)
     if (error) throw new Error(error.message)
 
+    await refreshPublicSite()
     revalidatePath("/dashboard/team")
   })
 }

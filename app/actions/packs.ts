@@ -2,6 +2,7 @@
 
 import { runAction } from "@/lib/action-result"
 import { revalidatePath } from "next/cache"
+import { refreshPublicSite } from "@/lib/public-site"
 import { createClient } from "@/lib/supabase/server"
 import { requireAdmin } from "@/lib/auth"
 import { getStudioId } from "@/lib/studio-context"
@@ -118,6 +119,7 @@ export async function createPackTier(formData: FormData) {
       }
     }
 
+    await refreshPublicSite()
     revalidatePath("/dashboard/packages")
   })
 }
@@ -191,6 +193,7 @@ export async function updatePackTier(tierId: string, formData: FormData) {
       }
     }
 
+    await refreshPublicSite()
     revalidatePath("/dashboard/packages")
   })
 }
@@ -231,6 +234,7 @@ export async function deletePackTier(tierId: string) {
       }
     }
 
+    await refreshPublicSite()
     revalidatePath("/dashboard/packages")
   })
 }

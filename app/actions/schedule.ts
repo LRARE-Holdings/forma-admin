@@ -2,6 +2,7 @@
 
 import { runAction, type ActionFailure } from "@/lib/action-result"
 import { revalidatePath } from "next/cache"
+import { refreshPublicSite } from "@/lib/public-site"
 import { createClient } from "@/lib/supabase/server"
 import { requireManager } from "@/lib/auth"
 import { getStudioId } from "@/lib/studio-context"
@@ -45,6 +46,7 @@ export async function createScheduleSlot(formData: FormData) {
       startTime: start_time,
     }).catch((err) => console.error("[schedule] Notification failed:", err))
 
+    await refreshPublicSite()
     revalidatePath("/dashboard/timetable")
     revalidatePath("/dashboard")
   })
@@ -115,6 +117,7 @@ export async function updateScheduleSlot(slotId: string, formData: FormData) {
       }
     }
 
+    await refreshPublicSite()
     revalidatePath("/dashboard/timetable")
     revalidatePath("/dashboard")
   })
@@ -224,6 +227,7 @@ export async function deleteScheduleSlot(slotId: string): Promise<{
       }).catch((err) => console.error("[schedule] Notification failed:", err))
     }
 
+    await refreshPublicSite()
     revalidatePath("/dashboard/timetable")
     revalidatePath("/dashboard")
     revalidatePath("/staff")
